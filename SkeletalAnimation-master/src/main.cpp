@@ -913,13 +913,32 @@ void drawGui(nk_context* ctx, int winHeight, float& angle, float& distance,
 
 // ---------------------------------------------------------------------------
 
+// Where the resource files are: a "res" folder next to the exe (the packaged
+// version you can copy anywhere), otherwise the project's res folder.
+#ifdef _WIN32
+extern "C" __declspec(dllimport) unsigned long __stdcall GetModuleFileNameA(void*, char*, unsigned long);
+#endif
+std::string resourcePath(const char* projectPath, const char* relative)
+{
+#ifdef _WIN32
+	char buf[1024];
+	unsigned long n = GetModuleFileNameA(nullptr, buf, sizeof(buf));
+	std::string dir(buf, n);
+	dir = dir.substr(0, dir.find_last_of("\\/") + 1);
+	if (std::ifstream(dir + relative))
+		return dir + relative;
+#endif
+	return projectPath;
+}
+
 int main()
 {
-	if (!loadSkeleton(MODEL_PATH))
+	if (!loadSkeleton(resourcePath(MODEL_PATH, "res/aj/aj.dae")))
 		return -1;
 
 	// Predefined clips (keys 1..6)
-	std::string res = RES_DIR;
+	std::string res = resourcePath(MODEL_PATH, "res/aj/aj.dae"); // the clips sit next to the model
+	res = res.substr(0, res.find_last_of("\\/"));
 	loadClip(res + "/breathing_idle.dae", "idle");
 	loadClip(res + "/walking.dae", "walk");
 	loadClip(res + "/walking_backwards.dae", "walk back");
@@ -981,8 +1000,8 @@ int main()
 
 	// The two unrigged characters (the Mixamo skeleton is still in its rest pose here)
 	setupSourceRestPose();
-	setupCharacter(characters[0], "female", FEMALE_PATH);
-	setupCharacter(characters[1], "male", MALE_PATH);
+	setupCharacter(characters[0], "female", resourcePath(FEMALE_PATH, "res/female/female.glb"));
+	setupCharacter(characters[1], "male", resourcePath(MALE_PATH, "res/male/male.glb"));
 	if (!characters[0].loaded && characters[1].loaded)
 		currentCharacter = 1;
 	if (characters[0].loaded || characters[1].loaded)
