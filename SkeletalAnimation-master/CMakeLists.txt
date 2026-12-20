@@ -9,9 +9,8 @@ set_property(TARGET main PROPERTY CXX_STANDARD 11)
 # Nuklear: the small GUI panel (header-only, ships in GLFW's deps folder)
 target_include_directories(main PRIVATE "${LIB_DIR}/glfw/deps")
 
-# The model whose skeleton is shown (absolute path, so it works from any folder)
+# The model files (absolute paths, so it works from any folder)
 target_compile_definitions(main PRIVATE MODEL_PATH="${CMAKE_CURRENT_SOURCE_DIR}/res/aj/aj.dae"
-                                         RES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/res/aj"
                                          FEMALE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/res/female/female.glb"
                                          MALE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/res/male/male.glb")
 

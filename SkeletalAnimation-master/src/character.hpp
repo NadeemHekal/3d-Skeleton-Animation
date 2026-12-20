@@ -32,12 +32,14 @@
 #include <assimp/postprocess.h>
 #include <cstdlib>
 
+// The bones that move one vertex, and how much each one counts.
 struct Influence
 {
 	int joint[4];   // up to 4 bones per vertex
 	float weight[4];
 };
 
+// One joint of a character's own (auto-made) skeleton.
 struct RJoint
 {
 	std::string name;
@@ -51,6 +53,7 @@ struct RJoint
 	glm::mat3 rot;     // current rotation (relative to the rest pose)
 };
 
+// One unrigged character: its mesh, texture, auto-made skeleton and skinning data.
 struct Character
 {
 	std::string name;
@@ -73,6 +76,7 @@ struct Character
 	glm::mat4 fit = glm::mat4(1.0f);         // scales it to height 1, feet at y = 0
 
 	float height() const { return hi.y - lo.y; }
+	// Index of the rig joint with this name, or -1.
 	int find(const std::string& n) const
 	{
 		for (int i = 0; i < (int)rig.size(); i++)
@@ -86,6 +90,7 @@ struct Character
 // Loading
 // ---------------------------------------------------------------------------
 
+// Computes the bounding box (lo, hi) of the triangles that are drawn.
 void computeBounds(Character& c)
 {
 	c.lo = c.hi = c.bindPos[c.indices[0]];
@@ -131,6 +136,8 @@ void removeStand(Character& c)
 	computeBounds(c);
 }
 
+// Reads the mesh file: vertices, normals, UVs, triangles and the embedded
+// base colour texture. Removes a display stand and computes `fit`.
 bool loadCharacter(Character& c, const std::string& path)
 {
 	Assimp::Importer importer;
@@ -195,7 +202,7 @@ bool loadCharacter(Character& c, const std::string& path)
 	return true;
 }
 
-// Must be called once the OpenGL context exists.
+// Sends the texture to OpenGL. Must be called once the OpenGL context exists.
 void uploadTexture(Character& c)
 {
 	if (c.pixels.empty())
@@ -238,6 +245,7 @@ const TemplateJoint humanTemplate[] = {
 	{ "LeftToeBase",  "LeftFoot",     0.24f, 0.010f, 0.7f },
 };
 
+// "LeftArm" -> "RightArm"; names without "Left" stay the same.
 std::string mirrorName(const std::string& s)
 {
 	return s.compare(0, 4, "Left") == 0 ? "Right" + s.substr(4) : s;
@@ -254,6 +262,7 @@ struct SlicePiece
 	float z() const { return 0.5f * (z0 + z1); }
 };
 
+// Returns the pieces of the slice at height y on one side (see above).
 std::vector<SlicePiece> slicePieces(const Character& ch, float y, float side)
 {
 	float H = ch.height(), cx = (ch.lo.x + ch.hi.x) * 0.5f;
@@ -402,6 +411,8 @@ bool fitArm(Character& ch, int sideIndex, glm::vec3& fingertip)
 	return true;
 }
 
+// Builds the character's skeleton: places the template, measures the legs and
+// arms (female), centres each joint inside the mesh and sets each bone's end.
 void buildRig(Character& ch)
 {
 	glm::vec3 lo = ch.lo, hi = ch.hi;
@@ -511,6 +522,8 @@ void buildRig(Character& ch)
 // 2) Skin weights: closest bones of the vertex's own body region
 // ---------------------------------------------------------------------------
 
+// Distance from point p to the bone segment bind -> aim (or to the joint, if
+// the bone has no end).
 float distanceToBone(const glm::vec3& p, const RJoint& j)
 {
 	if (!j.hasAim)
@@ -520,6 +533,7 @@ float distanceToBone(const glm::vec3& p, const RJoint& j)
 	return glm::distance(p, j.bind + t * ab);
 }
 
+// A colour per joint, used to show the skin weights.
 glm::vec3 jointColor(int i)
 {
 	static const glm::vec3 palette[] = {
@@ -530,6 +544,7 @@ glm::vec3 jointColor(int i)
 	return palette[i % 9];
 }
 
+// Computes up to 4 bone weights for every vertex (steps a..g below).
 void computeWeights(Character& ch)
 {
 	float H = ch.height();
@@ -826,6 +841,7 @@ std::vector<glm::vec3> srcBindPos;
 glm::mat3 toSrc(1.0f), toChar(1.0f); // character frame <-> Mixamo model frame
 int srcRoot = -1;
 
+// The rotation part of a matrix, with the scale removed.
 glm::mat3 rotationPart(const glm::mat4& m)
 {
 	glm::mat3 r(m);
@@ -834,6 +850,7 @@ glm::mat3 rotationPart(const glm::mat4& m)
 	return r;
 }
 
+// Stores the Mixamo rest pose and the turn between the two model frames.
 // Call once, while the Mixamo skeleton is still in its rest pose.
 void setupSourceRestPose()
 {
@@ -851,6 +868,8 @@ void setupSourceRestPose()
 	srcRoot = findJoint("Hips");
 }
 
+// Matches every character joint to its Mixamo joint and computes the
+// correction that lines the two rest bones up.
 void setupRetarget(Character& ch)
 {
 	for (int r = 0; r < (int)ch.rig.size(); r++)
@@ -875,6 +894,7 @@ void setupRetarget(Character& ch)
 	}
 }
 
+// Copies the current Mixamo pose onto the character's skeleton.
 void retarget(Character& ch)
 {
 	float scale = ch.height() / modelHeight;
@@ -905,6 +925,7 @@ void retarget(Character& ch)
 // 4) Linear Blend Skinning
 // ---------------------------------------------------------------------------
 
+// Moves every vertex and normal with its bones: v' = sum_i w_i * M_i * v.
 void skin(Character& ch)
 {
 	for (size_t v = 0; v < ch.bindPos.size(); v++)
@@ -925,6 +946,7 @@ void skin(Character& ch)
 	}
 }
 
+// Loads a character and runs the whole pipeline: rig, weights, retarget set-up.
 bool setupCharacter(Character& ch, const std::string& name, const std::string& path)
 {
 	ch.name = name;
@@ -941,6 +963,7 @@ bool setupCharacter(Character& ch, const std::string& name, const std::string& p
 // Drawing
 // ---------------------------------------------------------------------------
 
+// Draws the skinned mesh, lit, with its texture or with the weight colours.
 void drawCharacter(const Character& ch, bool showWeights)
 {
 	glEnable(GL_LIGHTING);
